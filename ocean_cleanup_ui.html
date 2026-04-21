@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Ocean Cleanup RL — Single Drone</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --ocean1:#001830;--ocean2:#002a4a;--ocean3:#003d6b;
+  --accent:#00d4ff;--accent2:#00ffb3;--warn:#ff6b35;
+  --glass:rgba(0,180,255,0.07);--border:rgba(0,212,255,0.2);
+}
+body{background:var(--ocean1);color:#e0f4ff;font-family:'Outfit',sans-serif;min-height:100vh;overflow-x:hidden}
+#bg-canvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.wrapper{position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:20px}
+header{text-align:center;padding:30px 0 20px}
+header h1{font-size:2.8rem;font-weight:900;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:-1px}
+header p{color:rgba(224,244,255,0.6);font-size:1rem;margin-top:6px}
+.badge{display:inline-block;margin-top:8px;padding:4px 14px;border-radius:20px;font-size:.75rem;font-weight:600;border:1px solid;letter-spacing:1px}
+.badge.connected{background:rgba(0,255,179,0.1);border-color:var(--accent2);color:var(--accent2)}
+.badge.disconnected{background:rgba(255,107,53,0.1);border-color:var(--warn);color:var(--warn)}
+.stats-row{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:20px}
+.stat-card{background:var(--glass);border:1px solid var(--border);border-radius:16px;padding:16px;text-align:center;backdrop-filter:blur(12px);transition:transform .2s}
+.stat-card:hover{transform:translateY(-3px)}
+.stat-label{font-size:.7rem;text-transform:uppercase;letter-spacing:2px;color:rgba(224,244,255,0.5);margin-bottom:6px}
+.stat-value{font-family:'JetBrains Mono',monospace;font-size:1.6rem;font-weight:600;color:var(--accent)}
+.stat-value.warn{color:var(--warn)}
+.stat-value.ok{color:var(--accent2)}
+.main-grid{display:grid;grid-template-columns:1fr 320px;gap:20px}
+.game-panel{background:var(--glass);border:1px solid var(--border);border-radius:20px;padding:20px;backdrop-filter:blur(12px)}
+.game-panel h2{font-size:.85rem;text-transform:uppercase;letter-spacing:3px;color:rgba(224,244,255,0.5);margin-bottom:14px}
+#gameCanvas{display:block;border-radius:12px;width:100%;border:1px solid var(--border)}
+.side-panel{display:flex;flex-direction:column;gap:16px}
+.ctrl-panel{background:var(--glass);border:1px solid var(--border);border-radius:20px;padding:20px;backdrop-filter:blur(12px)}
+.ctrl-panel h2{font-size:.85rem;text-transform:uppercase;letter-spacing:3px;color:rgba(224,244,255,0.5);margin-bottom:14px}
+.btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.btn{border:none;border-radius:12px;padding:12px;font-family:'Outfit',sans-serif;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .2s;letter-spacing:.5px}
+.btn-primary{background:linear-gradient(135deg,#0077aa,var(--accent));color:#fff}
+.btn-primary:hover{transform:scale(1.04);box-shadow:0 0 20px rgba(0,212,255,0.5)}
+.btn-secondary{background:rgba(255,107,53,0.15);border:1px solid rgba(255,107,53,0.4);color:var(--warn)}
+.btn-secondary:hover{background:rgba(255,107,53,0.3)}
+.btn-full{width:100%;background:linear-gradient(135deg,rgba(0,255,179,0.1),rgba(0,212,255,0.1));border:1px solid var(--border);color:var(--accent2)}
+.btn-full:hover{background:linear-gradient(135deg,rgba(0,255,179,0.25),rgba(0,212,255,0.25))}
+.btn-full.active{background:linear-gradient(135deg,rgba(0,255,179,0.3),rgba(0,212,255,0.3));box-shadow:0 0 15px rgba(0,255,179,0.3)}
+.btn:disabled{opacity:0.4;cursor:not-allowed;transform:none!important}
+.slider-row{display:flex;align-items:center;gap:10px;margin-top:10px}
+.slider-row label{font-size:.78rem;color:rgba(224,244,255,0.5);white-space:nowrap}
+input[type=range]{flex:1;-webkit-appearance:none;height:4px;border-radius:4px;background:var(--border);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);cursor:pointer;box-shadow:0 0 8px rgba(0,212,255,0.8)}
+.log-panel{background:var(--glass);border:1px solid var(--border);border-radius:20px;padding:20px;backdrop-filter:blur(12px);flex:1;overflow:hidden}
+.log-panel h2{font-size:.85rem;text-transform:uppercase;letter-spacing:3px;color:rgba(224,244,255,0.5);margin-bottom:14px}
+#logBox{height:220px;overflow-y:auto;font-family:'JetBrains Mono',monospace;font-size:.72rem;line-height:1.6;color:rgba(224,244,255,0.6)}
+#logBox::-webkit-scrollbar{width:4px}
+#logBox::-webkit-scrollbar-track{background:transparent}
+#logBox::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+.log-entry{padding:3px 0;border-bottom:1px solid rgba(0,212,255,0.05)}
+.log-collect{color:var(--accent2)}
+.log-deposit{color:#ffd700}
+.log-done{color:var(--warn)}
+.log-step{color:rgba(224,244,255,0.4)}
+.log-error{color:#ff4444}
+.legend-panel{background:var(--glass);border:1px solid var(--border);border-radius:20px;padding:16px;backdrop-filter:blur(12px)}
+.legend-panel h2{font-size:.85rem;text-transform:uppercase;letter-spacing:3px;color:rgba(224,244,255,0.5);margin-bottom:12px}
+.legend-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;font-size:.82rem;color:rgba(224,244,255,0.7)}
+.dot{width:14px;height:14px;border-radius:3px;flex-shrink:0}
+.chart-panel{background:var(--glass);border:1px solid var(--border);border-radius:20px;padding:20px;backdrop-filter:blur(12px);margin-top:20px}
+.chart-panel h2{font-size:.85rem;text-transform:uppercase;letter-spacing:3px;color:rgba(224,244,255,0.5);margin-bottom:14px}
+#rewardChart{width:100%;height:80px;display:block}
+/* action indicator */
+.action-bar{display:flex;gap:6px;margin-top:12px;justify-content:center}
+.action-pill{padding:4px 12px;border-radius:20px;font-size:.72rem;font-family:'JetBrains Mono',monospace;background:rgba(0,212,255,0.08);border:1px solid var(--border);color:rgba(224,244,255,0.4);transition:all .3s}
+.action-pill.active{background:rgba(0,212,255,0.25);border-color:var(--accent);color:var(--accent);box-shadow:0 0 12px rgba(0,212,255,0.4)}
+/* modal */
+.modal{display:none;position:fixed;inset:0;z-index:100;align-items:center;justify-content:center;background:rgba(0,0,0,0.7);backdrop-filter:blur(6px)}
+.modal.show{display:flex}
+.modal-box{background:linear-gradient(135deg,#002240,#001830);border:1px solid var(--border);border-radius:24px;padding:40px;text-align:center;max-width:380px;width:90%;animation:pop .3s ease}
+@keyframes pop{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
+.modal-box h2{font-size:2rem;font-weight:900;margin-bottom:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.modal-box p{color:rgba(224,244,255,0.6);margin-bottom:20px}
+.modal-box .big{font-size:3rem;margin-bottom:10px}
+@keyframes glow{0%,100%{box-shadow:0 0 20px rgba(0,255,179,0.3)}50%{box-shadow:0 0 50px rgba(0,255,179,0.7)}}
+.game-panel.done{animation:glow 1.5s infinite}
+/* server offline notice */
+#offlineNotice{display:none;background:rgba(255,107,53,0.12);border:1px solid rgba(255,107,53,0.4);border-radius:12px;padding:14px 18px;margin-bottom:16px;font-size:.85rem;color:var(--warn);line-height:1.6}
+</style>
+</head>
+<body>
+<canvas id="bg-canvas"></canvas>
+
+<div class="wrapper">
+  <header>
+    <h1>🌊 Ocean Cleanup RL</h1>
+    <p>Single Drone · RecurrentPPO + LSTM · Trained Model</p>
+    <div id="connectionBadge" class="badge disconnected">⚙ Connecting to model server…</div>
+  </header>
+
+  <div id="offlineNotice">
+    ⚠️ <strong>Server not running.</strong> Open a terminal, navigate to your RL_MINPROJ folder and run:<br>
+    <code style="font-family:'JetBrains Mono',monospace;font-size:.8rem">python server.py</code><br>
+    Then refresh this page.
+  </div>
+
+  <div class="stats-row">
+    <div class="stat-card"><div class="stat-label">Total Reward</div><div class="stat-value" id="s-reward">—</div></div>
+    <div class="stat-card"><div class="stat-label">Steps</div><div class="stat-value" id="s-steps">— / 100</div></div>
+    <div class="stat-card"><div class="stat-label">Waste Left</div><div class="stat-value warn" id="s-waste">—</div></div>
+    <div class="stat-card"><div class="stat-label">Picked Up / Deposited</div><div class="stat-value ok" id="s-collected">—</div></div>
+  </div>
+
+  <div class="main-grid">
+    <div>
+      <div class="game-panel" id="gamePanel">
+        <h2>🗺 Mission Grid — 10 × 10</h2>
+        <canvas id="gameCanvas" width="560" height="560"></canvas>
+      </div>
+      <div class="chart-panel">
+        <h2>📈 Cumulative Reward</h2>
+        <canvas id="rewardChart" width="800" height="80"></canvas>
+      </div>
+    </div>
+
+    <div class="side-panel">
+      <div class="ctrl-panel">
+        <h2>🎮 Controls</h2>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btnStep" onclick="doStep()" disabled>▶ Step</button>
+          <button class="btn btn-secondary" id="btnReset" onclick="doReset()" disabled>↺ Reset</button>
+        </div>
+        <button class="btn btn-full" id="btnAuto" onclick="toggleAuto()" disabled>⚡ Auto-Play</button>
+        <div class="slider-row">
+          <label>Speed</label>
+          <input type="range" id="speedSlider" min="100" max="1500" value="500" oninput="updateSpeed(this.value)"/>
+          <span id="speedLabel" style="font-size:.75rem;color:var(--accent);font-family:'JetBrains Mono',monospace">500ms</span>
+        </div>
+        <div class="action-bar">
+          <div class="action-pill" id="a0">↑ Up</div>
+          <div class="action-pill" id="a1">↓ Down</div>
+          <div class="action-pill" id="a2">← Left</div>
+          <div class="action-pill" id="a3">→ Right</div>
+        </div>
+      </div>
+
+      <div class="legend-panel">
+        <h2>🗂 Legend</h2>
+        <div class="legend-row"><div class="dot" style="background:#00d4ff;border-radius:50%"></div>Drone (AI Agent)</div>
+        <div class="legend-row"><div class="dot" style="background:#ff6b35;border-radius:3px"></div>Base Station</div>
+        <div class="legend-row"><div class="dot" style="background:#ffe066;border-radius:50%"></div>Waste Piece</div>
+        <div style="margin-top:10px;font-size:.75rem;color:rgba(224,244,255,0.4);line-height:1.6">
+          Actions driven by your <strong style="color:var(--accent2)">trained RecurrentPPO model</strong>.<br>
+          Waste drifts randomly (30% chance/step).
+        </div>
+      </div>
+
+      <div class="log-panel">
+        <h2>📋 Event Log</h2>
+        <div id="logBox"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <div class="big">🎉</div>
+    <h2>Mission Complete!</h2>
+    <p id="modalMsg"></p>
+    <button class="btn btn-primary" style="width:100%" onclick="closeModal();doReset()">Play Again</button>
+  </div>
+</div>
+
+<script>
+// ── Config ──────────────────────────────────────────────────────────────────
+const SERVER = "http://localhost:5050";
+const GRID   = 10;
+const ACTION_NAMES = ["↑ Up","↓ Down","← Left","→ Right"];
+
+// ── State ────────────────────────────────────────────────────────────────────
+let state       = null;
+let autoOn      = false;
+let autoTimer   = null;
+let speed       = 500;
+let rewardHist  = [];
+let lastAction  = -1;
+let busy        = false; // prevent double-clicks during fetch
+const MAX_HIST  = 80;
+let animT       = 0;
+
+// ── Ocean background animation ───────────────────────────────────────────────
+const bgC = document.getElementById('bg-canvas');
+const bgX = bgC.getContext('2d');
+let bgW, bgH;
+function resizeBg(){bgW=bgC.width=window.innerWidth;bgH=bgC.height=window.innerHeight}
+resizeBg(); window.addEventListener('resize',resizeBg);
+(function bgLoop(){
+  bgX.clearRect(0,0,bgW,bgH);
+  const g=bgX.createLinearGradient(0,0,bgW,bgH);
+  g.addColorStop(0,'#001020');g.addColorStop(1,'#002844');
+  bgX.fillStyle=g;bgX.fillRect(0,0,bgW,bgH);
+  for(let i=0;i<6;i++){
+    const y=bgH*(0.15+i*0.13)+Math.sin(animT*0.5+i)*25;
+    bgX.beginPath();bgX.moveTo(0,y);
+    for(let x=0;x<bgW;x+=4) bgX.lineTo(x,y+Math.sin(x*0.012+animT*0.7+i)*16);
+    bgX.strokeStyle=`rgba(0,180,255,${0.03+i*0.008})`;bgX.lineWidth=2;bgX.stroke();
+  }
+  animT+=0.02;requestAnimationFrame(bgLoop);
+})();
+
+// ── Game canvas loop ─────────────────────────────────────────────────────────
+const gc = document.getElementById('gameCanvas');
+const gx = gc.getContext('2d');
+let drawT = 0;
+(function drawLoop(){
+  if(state) drawGame();
+  drawT+=0.04;
+  requestAnimationFrame(drawLoop);
+})();
+
+function drawGame(){
+  const W=gc.width, H=gc.height, cs=W/GRID;
+  gx.clearRect(0,0,W,H);
+
+  // ocean bg
+  const og=gx.createLinearGradient(0,0,0,H);
+  og.addColorStop(0,'#001830');og.addColorStop(1,'#003060');
+  gx.fillStyle=og;gx.fillRect(0,0,W,H);
+  for(let y=0;y<H;y+=3){
+    gx.fillStyle=`rgba(0,160,255,${0.02+0.015*Math.sin(y*0.09+drawT)})`;
+    gx.fillRect(0,y,W,2);
+  }
+
+  // grid
+  gx.strokeStyle='rgba(0,212,255,0.1)';gx.lineWidth=1;
+  for(let i=0;i<=GRID;i++){
+    gx.beginPath();gx.moveTo(i*cs,0);gx.lineTo(i*cs,H);gx.stroke();
+    gx.beginPath();gx.moveTo(0,i*cs);gx.lineTo(W,i*cs);gx.stroke();
+  }
+
+  // base
+  const bx=state.base[1]*cs+cs/2, by=state.base[0]*cs+cs/2;
+  gx.fillStyle='rgba(255,107,53,0.18)';gx.fillRect(state.base[1]*cs,state.base[0]*cs,cs,cs);
+  gx.font=`${cs*0.52}px sans-serif`;gx.textAlign='center';gx.textBaseline='middle';
+  gx.fillText('⬛',bx,by);
+  gx.font=`bold 9px Outfit`;gx.fillStyle='#ff6b35';
+  gx.fillText('BASE',bx,by+cs*0.36);
+
+  // waste
+  state.waste.forEach(w=>{
+    const wx=w[1]*cs+cs/2, wy=w[0]*cs+cs/2;
+    const wg=gx.createRadialGradient(wx,wy,2,wx,wy,cs*0.45);
+    wg.addColorStop(0,'rgba(255,220,60,0.3)');wg.addColorStop(1,'transparent');
+    gx.fillStyle=wg;gx.beginPath();gx.arc(wx,wy,cs*0.45,0,Math.PI*2);gx.fill();
+    gx.font=`${cs*0.44}px sans-serif`;gx.textAlign='center';gx.textBaseline='middle';
+    gx.fillText('🗑',wx,wy);
+  });
+
+  // drone
+  const dx=state.drone[1]*cs+cs/2, dy=state.drone[0]*cs+cs/2;
+  const pulse=1+0.07*Math.sin(drawT*3);
+  const dg=gx.createRadialGradient(dx,dy,2,dx,dy,cs*0.5*pulse);
+  dg.addColorStop(0,state.has_waste?'rgba(255,220,60,0.55)':'rgba(0,212,255,0.55)');
+  dg.addColorStop(1,'transparent');
+  gx.fillStyle=dg;gx.beginPath();gx.arc(dx,dy,cs*0.5*pulse,0,Math.PI*2);gx.fill();
+  gx.font=`${cs*0.52}px sans-serif`;gx.textAlign='center';gx.textBaseline='middle';
+  gx.fillText('🚁',dx,dy);
+  if(state.has_waste){
+    gx.font=`${cs*0.27}px sans-serif`;
+    gx.fillText('🗑',dx+cs*0.25,dy-cs*0.22);
+  }
+}
+
+// ── Stats ─────────────────────────────────────────────────────────────────────
+function updateStats(s){
+  document.getElementById('s-reward').textContent  = s.total_reward.toFixed(2);
+  document.getElementById('s-steps').textContent   = `${s.step_count} / ${s.max_steps}`;
+  document.getElementById('s-waste').textContent   = s.waste.length+(s.has_waste?' (+1 onboard)':'');
+  document.getElementById('s-collected').textContent = `${s.pickups} / ${s.deposits}`;
+}
+
+function flashAction(a){
+  [0,1,2,3].forEach(i=>document.getElementById('a'+i).classList.remove('active'));
+  if(a>=0) document.getElementById('a'+a).classList.add('active');
+}
+
+// ── Reward chart ──────────────────────────────────────────────────────────────
+const rc=document.getElementById('rewardChart'),rx=rc.getContext('2d');
+function drawChart(){
+  const W=rc.width,H=rc.height;
+  rx.clearRect(0,0,W,H);
+  if(rewardHist.length<2) return;
+  const mn=Math.min(...rewardHist),mx=Math.max(...rewardHist),rng=mx-mn||1;
+  rx.beginPath();
+  rewardHist.forEach((v,i)=>{
+    const x=(i/(MAX_HIST-1))*W;
+    const y=H-((v-mn)/rng)*(H-10)-5;
+    i===0?rx.moveTo(x,y):rx.lineTo(x,y);
+  });
+  rx.strokeStyle='#00d4ff';rx.lineWidth=2;rx.stroke();
+  rx.lineTo(W,H);rx.lineTo(0,H);rx.closePath();
+  const cg=rx.createLinearGradient(0,0,0,H);
+  cg.addColorStop(0,'rgba(0,212,255,0.3)');cg.addColorStop(1,'transparent');
+  rx.fillStyle=cg;rx.fill();
+}
+
+// ── Log ───────────────────────────────────────────────────────────────────────
+function addLog(msg,cls='log-step'){
+  const lb=document.getElementById('logBox');
+  const d=document.createElement('div');
+  d.className='log-entry '+cls;
+  const step=state?state.step_count:0;
+  d.textContent=`[${String(step).padStart(3,'0')}] ${msg}`;
+  lb.appendChild(d);lb.scrollTop=lb.scrollHeight;
+}
+function clearLog(){document.getElementById('logBox').innerHTML='';}
+
+// ── Modal ─────────────────────────────────────────────────────────────────────
+function closeModal(){document.getElementById('modal').classList.remove('show');}
+
+// ── Server calls ──────────────────────────────────────────────────────────────
+async function doReset(){
+  if(busy) return; busy=true;
+  try{
+    const r = await fetch(`${SERVER}/reset`,{method:'POST'});
+    const s = await r.json();
+    state=s; rewardHist=[];
+    clearLog();
+    addLog('🚀 Mission started — model loaded & ready!','log-collect');
+    updateStats(s); drawChart();
+    document.getElementById('gamePanel').classList.remove('done');
+    closeModal(); flashAction(-1);
+    enableButtons(true);
+  }catch(e){
+    showOffline();
+  } finally{busy=false;}
+}
+
+async function doStep(){
+  if(busy||!state||state.terminated||state.truncated) return;
+  busy=true;
+  try{
+    const r = await fetch(`${SERVER}/step`,{method:'POST'});
+    const s = await r.json();
+
+    // Use explicit event field from server — no guessing
+    if(s.event === 'collect')  addLog(`✅ Waste picked up! (${s.pickups} total) — heading to base.`,'log-collect');
+    if(s.event === 'deposit')  addLog(`🏠 Deposited at base! +20 reward (${s.deposits} deposits)`,'log-deposit');
+    if(s.event === 'finish')   addLog(`🎉 ALL WASTE CLEARED! Mission complete!`,'log-done');
+    if(s.truncated && !s.terminated) addLog(`⚠️ Max steps reached — episode over.`,'log-done');
+
+    // detect last action by position change
+    const dr=s.drone[0]-state.drone[0], dc=s.drone[1]-state.drone[1];
+    let a=-1;
+    if(dr===-1)a=0;else if(dr===1)a=1;else if(dc===-1)a=2;else if(dc===1)a=3;
+    flashAction(a);
+
+    state=s;
+    rewardHist.push(s.total_reward);
+    if(rewardHist.length>MAX_HIST) rewardHist.shift();
+    updateStats(s); drawChart();
+
+    if(s.terminated){
+      document.getElementById('gamePanel').classList.add('done');
+      document.getElementById('modalMsg').textContent=
+        `All waste collected in ${s.step_count} steps with total reward ${s.total_reward.toFixed(1)}.`;
+      setTimeout(()=>document.getElementById('modal').classList.add('show'),700);
+      if(autoOn) toggleAuto();
+    }
+    if(s.truncated && !s.terminated){
+      if(autoOn) toggleAuto();
+    }
+  }catch(e){
+    addLog('❌ Server error — is server.py running?','log-error');
+  } finally{busy=false;}
+}
+
+function toggleAuto(){
+  autoOn=!autoOn;
+  const btn=document.getElementById('btnAuto');
+  if(autoOn){
+    btn.textContent='⏸ Pause'; btn.classList.add('active');
+    autoTimer=setInterval(async()=>{
+      if(!state||state.terminated||state.truncated){toggleAuto();return;}
+      await doStep();
+    },speed);
+  }else{
+    clearInterval(autoTimer);
+    btn.textContent='⚡ Auto-Play'; btn.classList.remove('active');
+  }
+}
+
+function updateSpeed(v){
+  speed=parseInt(v);
+  document.getElementById('speedLabel').textContent=v+'ms';
+  if(autoOn){clearInterval(autoTimer);autoTimer=setInterval(async()=>{if(!state||state.terminated||state.truncated){toggleAuto();return;}await doStep();},speed);}
+}
+
+function enableButtons(on){
+  ['btnStep','btnReset','btnAuto'].forEach(id=>document.getElementById(id).disabled=!on);
+}
+
+// ── Connection check ──────────────────────────────────────────────────────────
+function showOffline(){
+  document.getElementById('connectionBadge').className='badge disconnected';
+  document.getElementById('connectionBadge').textContent='⚠ Server offline';
+  document.getElementById('offlineNotice').style.display='block';
+}
+
+async function checkServer(){
+  try{
+    const r=await fetch(`${SERVER}/status`,{signal:AbortSignal.timeout(3000)});
+    const j=await r.json();
+    document.getElementById('connectionBadge').className='badge connected';
+    document.getElementById('connectionBadge').textContent=`✅ Connected — ${j.model}`;
+    document.getElementById('offlineNotice').style.display='none';
+    await doReset();
+  }catch(e){
+    showOffline();
+    addLog('Server offline. Run: python server.py','log-error');
+  }
+}
+
+checkServer();
+</script>
+</body>
+</html>

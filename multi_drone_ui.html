@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Ocean Cleanup RL — Multi-Agent System</title>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --ocean1:#000a14;--ocean2:#001529;--ocean3:#002447;
+  --accent:#00d4ff;--accent2:#00ffb3;--accent3:#b700ff;--warn:#ff6b35;
+  --glass:rgba(0,180,255,0.05);--border:rgba(0,212,255,0.15);
+}
+body{background:var(--ocean1);color:#e0f4ff;font-family:'Outfit',sans-serif;min-height:100vh;overflow-x:hidden}
+#bg-canvas{position:fixed;top:0;left:0;width:100%;height:100%;z-index:0;pointer-events:none}
+.wrapper{position:relative;z-index:1;max-width:1200px;margin:0 auto;padding:20px}
+header{text-align:center;padding:20px 0 20px}
+header h1{font-size:2.8rem;font-weight:900;background:linear-gradient(135deg,var(--accent2),var(--accent3));-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:-1px}
+header p{color:rgba(224,244,255,0.6);font-size:1rem;margin-top:6px}
+.badge{display:inline-block;margin-top:8px;padding:4px 14px;border-radius:20px;font-size:.75rem;font-weight:600;border:1px solid;letter-spacing:1px}
+.badge.connected{background:rgba(0,255,179,0.1);border-color:var(--accent2);color:var(--accent2)}
+.badge.disconnected{background:rgba(255,107,53,0.1);border-color:var(--warn);color:var(--warn)}
+
+.stats-row{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:20px}
+.stat-card{background:var(--glass);border:1px solid var(--border);border-radius:16px;padding:12px;text-align:center;backdrop-filter:blur(12px)}
+.stat-label{font-size:.65rem;text-transform:uppercase;letter-spacing:1.5px;color:rgba(224,244,255,0.5);margin-bottom:4px}
+.stat-value{font-family:'JetBrains Mono',monospace;font-size:1.4rem;font-weight:600;color:var(--accent)}
+.stat-value.d0{color:var(--accent)}
+.stat-value.d1{color:var(--accent2)}
+.stat-value.d2{color:var(--accent3)}
+
+.main-grid{display:grid;grid-template-columns:1fr 340px;gap:20px}
+.game-panel{background:var(--glass);border:1px solid var(--border);border-radius:20px;padding:20px;backdrop-filter:blur(12px);position:relative}
+.game-panel h2{font-size:.85rem;text-transform:uppercase;letter-spacing:3px;color:rgba(224,244,255,0.5);margin-bottom:14px}
+#gameCanvas{display:block;border-radius:12px;width:100%;border:1px solid var(--border);background:var(--ocean2)}
+
+.side-panel{display:flex;flex-direction:column;gap:16px}
+.ctrl-panel{background:var(--glass);border:1px solid var(--border);border-radius:20px;padding:20px;backdrop-filter:blur(12px)}
+.ctrl-panel h2{font-size:.85rem;text-transform:uppercase;letter-spacing:3px;color:rgba(224,244,255,0.5);margin-bottom:14px}
+.btn-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.btn{border:none;border-radius:12px;padding:12px;font-family:'Outfit',sans-serif;font-size:.9rem;font-weight:600;cursor:pointer;transition:all .2s}
+.btn-primary{background:linear-gradient(135deg,var(--accent3),var(--accent));color:#fff}
+.btn-primary:hover{transform:scale(1.04);box-shadow:0 0 20px rgba(180,0,255,0.5)}
+.btn-secondary{background:rgba(255,107,53,0.15);border:1px solid rgba(255,107,53,0.4);color:var(--warn)}
+.btn-secondary:hover{background:rgba(255,107,53,0.3)}
+.btn-full{width:100%;background:linear-gradient(135deg,rgba(0,255,179,0.1),rgba(0,212,255,0.1));border:1px solid var(--border);color:var(--accent2)}
+.btn-full:hover{background:linear-gradient(135deg,rgba(0,255,179,0.25),rgba(0,212,255,0.25))}
+.btn-full.active{background:linear-gradient(135deg,rgba(0,255,179,0.3),rgba(0,212,255,0.3));box-shadow:0 0 15px rgba(0,255,179,0.3)}
+.btn:disabled{opacity:0.4;cursor:not-allowed;transform:none!important}
+
+.slider-row{display:flex;align-items:center;gap:10px;margin-top:10px}
+.slider-row label{font-size:.78rem;color:rgba(224,244,255,0.5)}
+input[type=range]{flex:1;-webkit-appearance:none;height:4px;border-radius:4px;background:var(--border);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:50%;background:var(--accent);cursor:pointer}
+
+.log-panel{background:var(--glass);border:1px solid var(--border);border-radius:20px;padding:20px;backdrop-filter:blur(12px);flex:1;overflow:hidden;max-height:400px}
+.log-panel h2{font-size:.85rem;text-transform:uppercase;letter-spacing:3px;color:rgba(224,244,255,0.5);margin-bottom:14px}
+#logBox{height:250px;overflow-y:auto;font-family:'JetBrains Mono',monospace;font-size:.72rem;line-height:1.6;color:rgba(224,244,255,0.6)}
+#logBox::-webkit-scrollbar{width:4px}
+#logBox::-webkit-scrollbar-track{background:transparent}
+#logBox::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+.log-entry{padding:3px 0;border-bottom:1px solid rgba(0,212,255,0.05)}
+
+.legend-panel{background:var(--glass);border:1px solid var(--border);border-radius:20px;padding:16px;backdrop-filter:blur(12px);display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.legend-row{display:flex;align-items:center;gap:8px;font-size:.75rem;color:rgba(224,244,255,0.7)}
+.dot{width:12px;height:12px;border-radius:3px;flex-shrink:0}
+
+/* modal */
+.modal{display:none;position:fixed;inset:0;z-index:100;align-items:center;justify-content:center;background:rgba(0,0,0,0.8);backdrop-filter:blur(8px)}
+.modal.show{display:flex}
+.modal-box{background:linear-gradient(135deg,#002240,#001830);border:1px solid var(--border);border-radius:24px;padding:40px;text-align:center;max-width:420px;width:90%;animation:pop .3s ease}
+@keyframes pop{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
+.modal-box h2{font-size:2.2rem;font-weight:900;margin-bottom:10px;background:linear-gradient(135deg,var(--accent2),var(--accent3));-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.modal-box p{color:rgba(224,244,255,0.8);margin-bottom:20px;line-height:1.6}
+.modal-box .big{font-size:3.5rem;margin-bottom:10px}
+
+@keyframes glow{0%,100%{box-shadow:0 0 20px rgba(0,255,179,0.3)}50%{box-shadow:0 0 50px rgba(0,255,179,0.7)}}
+.game-panel.done{animation:glow 1.5s infinite}
+</style>
+</head>
+<body>
+<canvas id="bg-canvas"></canvas>
+
+<div class="wrapper">
+  <header>
+    <h1>🚁 Multi-Agent Ocean Cleanup</h1>
+    <p>3 Coordinated Drones · IPPO (Shared Policy) · 15×15 Grid</p>
+    <div id="connectionBadge" class="badge disconnected">⚙ Connecting to model server…</div>
+  </header>
+
+  <div class="stats-row">
+    <div class="stat-card"><div class="stat-label">Total Reward</div><div class="stat-value" id="s-reward">—</div></div>
+    <div class="stat-card"><div class="stat-label">Steps</div><div class="stat-value" style="color:#fff" id="s-steps">— / 200</div></div>
+    <div class="stat-card"><div class="stat-label">Drone 0 Reward</div><div class="stat-value d0" id="s-d0">—</div></div>
+    <div class="stat-card"><div class="stat-label">Drone 1 Reward</div><div class="stat-value d1" id="s-d1">—</div></div>
+    <div class="stat-card"><div class="stat-label">Drone 2 Reward</div><div class="stat-value d2" id="s-d2">—</div></div>
+  </div>
+
+  <div class="main-grid">
+    <div class="game-panel" id="gamePanel">
+      <div style="display:flex;justify-content:space-between;margin-bottom:14px">
+        <h2>🗺 Coordinated Mission Grid</h2>
+        <h2 style="color:var(--warn)">Waste Remaining: <span id="s-waste" style="font-size:1.2rem;font-weight:900">12</span></h2>
+      </div>
+      <canvas id="gameCanvas" width="750" height="750"></canvas>
+    </div>
+
+    <div class="side-panel">
+      <div class="ctrl-panel">
+        <h2>🎮 Controls</h2>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btnStep" onclick="doStep()" disabled>▶ Step</button>
+          <button class="btn btn-secondary" id="btnReset" onclick="doReset()" disabled>↺ Reset</button>
+        </div>
+        <button class="btn btn-full" id="btnAuto" onclick="toggleAuto()" disabled>⚡ Auto-Play</button>
+        <div class="slider-row">
+          <label>Speed</label>
+          <input type="range" id="speedSlider" min="50" max="1000" value="250" oninput="updateSpeed(this.value)"/>
+          <span id="speedLabel" style="font-size:.75rem;color:var(--accent);font-family:'JetBrains Mono',monospace">250ms</span>
+        </div>
+      </div>
+
+      <div class="legend-panel">
+        <div class="legend-row"><div class="dot" style="background:var(--accent);border-radius:50%"></div> Drone 0</div>
+        <div class="legend-row"><div class="dot" style="background:var(--accent2);border-radius:50%"></div> Drone 1</div>
+        <div class="legend-row"><div class="dot" style="background:var(--accent3);border-radius:50%"></div> Drone 2</div>
+        <div class="legend-row"><div class="dot" style="background:#ff6b35;border-radius:3px"></div> Base</div>
+        <div class="legend-row"><div class="dot" style="background:#ffe066;border-radius:50%"></div> Waste</div>
+        <div class="legend-row"><div style="border-top:1px dashed rgba(255,255,255,0.4);width:12px;height:0"></div> Network</div>
+      </div>
+
+      <div class="log-panel">
+        <h2>📋 Swarm Events</h2>
+        <div id="logBox"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-box">
+    <div class="big">🎉</div>
+    <h2>Ocean Cleaned!</h2>
+    <p id="modalMsg"></p>
+    <button class="btn btn-primary" style="width:100%" onclick="closeModal();doReset()">Deploy Again</button>
+  </div>
+</div>
+
+<script>
+const SERVER = "http://localhost:5055";
+let state = null, autoOn = false, autoTimer = null, speed = 250, busy = false, animT = 0;
+
+// Ocean BG
+const bgC=document.getElementById('bg-canvas'),bgX=bgC.getContext('2d');
+let bgW,bgH;
+function resBg(){bgW=bgC.width=window.innerWidth;bgH=bgC.height=window.innerHeight}
+resBg();window.addEventListener('resize',resBg);
+(function bgLoop(){
+  bgX.clearRect(0,0,bgW,bgH);
+  const g=bgX.createLinearGradient(0,0,0,bgH);
+  g.addColorStop(0,'#000a14');g.addColorStop(1,'#001a33');
+  bgX.fillStyle=g;bgX.fillRect(0,0,bgW,bgH);
+  for(let i=0;i<4;i++){
+    const y=bgH*(0.2+i*0.2)+Math.sin(animT*0.3+i)*30;
+    bgX.beginPath();bgX.moveTo(0,y);
+    for(let x=0;x<bgW;x+=8) bgX.lineTo(x,y+Math.sin(x*0.01+animT*0.5+i)*20);
+    bgX.strokeStyle=`rgba(0,180,255,${0.02+i*0.01})`;bgX.lineWidth=2;bgX.stroke();
+  }
+  animT+=0.02;requestAnimationFrame(bgLoop);
+})();
+
+// Game Canvas
+const gc=document.getElementById('gameCanvas'), gx=gc.getContext('2d');
+(function drawLoop(){if(state)drawGame();requestAnimationFrame(drawLoop);})();
+
+function drawGame(){
+  const W=gc.width, H=gc.height, cs=W/state.grid;
+  gx.clearRect(0,0,W,H);
+
+  // grid
+  gx.strokeStyle='rgba(0,212,255,0.06)';gx.lineWidth=1;
+  for(let i=0;i<=state.grid;i++){
+    gx.beginPath();gx.moveTo(i*cs,0);gx.lineTo(i*cs,H);gx.stroke();
+    gx.beginPath();gx.moveTo(0,i*cs);gx.lineTo(W,i*cs);gx.stroke();
+  }
+
+  // Swarm Network (Lines between drones)
+  gx.strokeStyle='rgba(255,255,255,0.15)';gx.setLineDash([4,4]);gx.lineWidth=1.5;
+  const drones = ["drone_0","drone_1","drone_2"];
+  gx.beginPath();
+  if(state.drones["drone_0"]&&state.drones["drone_1"]) {
+    gx.moveTo(state.drones["drone_0"][1]*cs+cs/2, state.drones["drone_0"][0]*cs+cs/2);
+    gx.lineTo(state.drones["drone_1"][1]*cs+cs/2, state.drones["drone_1"][0]*cs+cs/2);
+  }
+  if(state.drones["drone_1"]&&state.drones["drone_2"]) {
+    gx.moveTo(state.drones["drone_1"][1]*cs+cs/2, state.drones["drone_1"][0]*cs+cs/2);
+    gx.lineTo(state.drones["drone_2"][1]*cs+cs/2, state.drones["drone_2"][0]*cs+cs/2);
+  }
+  if(state.drones["drone_2"]&&state.drones["drone_0"]) {
+    gx.moveTo(state.drones["drone_2"][1]*cs+cs/2, state.drones["drone_2"][0]*cs+cs/2);
+    gx.lineTo(state.drones["drone_0"][1]*cs+cs/2, state.drones["drone_0"][0]*cs+cs/2);
+  }
+  gx.stroke();gx.setLineDash([]);
+
+  // Base
+  const bx=state.base[1]*cs+cs/2, by=state.base[0]*cs+cs/2;
+  gx.fillStyle='rgba(255,107,53,0.15)';gx.fillRect(state.base[1]*cs,state.base[0]*cs,cs,cs);
+  gx.font=`${cs*0.5}px sans-serif`;gx.textAlign='center';gx.textBaseline='middle';
+  gx.fillText('⬛',bx,by);
+  gx.font=`bold 11px Outfit`;gx.fillStyle='#ff6b35';gx.fillText('BASE',bx,by+cs*0.35);
+
+  // Waste
+  state.waste.forEach(w=>{
+    const wx=w[1]*cs+cs/2, wy=w[0]*cs+cs/2;
+    const wg=gx.createRadialGradient(wx,wy,2,wx,wy,cs*0.45);
+    wg.addColorStop(0,'rgba(255,220,60,0.4)');wg.addColorStop(1,'transparent');
+    gx.fillStyle=wg;gx.beginPath();gx.arc(wx,wy,cs*0.45,0,Math.PI*2);gx.fill();
+    gx.font=`${cs*0.4}px sans-serif`;gx.fillText('🗑',wx,wy);
+  });
+
+  // Drones
+  const colors = {"drone_0":"#00d4ff", "drone_1":"#00ffb3", "drone_2":"#b700ff"};
+  for(let d of drones){
+    if(!state.drones[d]) continue;
+    const dx=state.drones[d][1]*cs+cs/2, dy=state.drones[d][0]*cs+cs/2;
+    const pulse=1+0.05*Math.sin(animT*4);
+    
+    // Glow
+    const dg=gx.createRadialGradient(dx,dy,2,dx,dy,cs*0.5*pulse);
+    dg.addColorStop(0, state.has_waste[d] ? 'rgba(255,220,60,0.6)' : colors[d]+'80');
+    dg.addColorStop(1,'transparent');
+    gx.fillStyle=dg;gx.beginPath();gx.arc(dx,dy,cs*0.5*pulse,0,Math.PI*2);gx.fill();
+    
+    // Drone icon
+    gx.font=`${cs*0.5}px sans-serif`;gx.fillText('🚁',dx,dy);
+    if(state.has_waste[d]){
+      gx.font=`${cs*0.25}px sans-serif`;gx.fillText('🗑',dx+cs*0.25,dy-cs*0.2);
+    }
+    
+    // ID Label
+    gx.font=`bold 12px JetBrains Mono`;gx.fillStyle=colors[d];
+    gx.fillText(d.replace('drone_','D'), dx, dy+cs*0.35);
+  }
+}
+
+function updateStats(s){
+  document.getElementById('s-reward').textContent = s.total_reward.toFixed(1);
+  document.getElementById('s-steps').textContent = `${s.step_count} / ${s.max_steps}`;
+  document.getElementById('s-waste').textContent = s.waste.length;
+  document.getElementById('s-d0').textContent = s.drone_rewards["drone_0"]?s.drone_rewards["drone_0"].toFixed(1):'0.0';
+  document.getElementById('s-d1').textContent = s.drone_rewards["drone_1"]?s.drone_rewards["drone_1"].toFixed(1):'0.0';
+  document.getElementById('s-d2').textContent = s.drone_rewards["drone_2"]?s.drone_rewards["drone_2"].toFixed(1):'0.0';
+}
+
+function addLog(msg){
+  const lb=document.getElementById('logBox');
+  const d=document.createElement('div');
+  d.className='log-entry';
+  let color = 'rgba(224,244,255,0.5)';
+  if(msg.includes('drone_0')) color = 'var(--accent)';
+  if(msg.includes('drone_1')) color = 'var(--accent2)';
+  if(msg.includes('drone_2')) color = 'var(--accent3)';
+  if(msg.includes('🎉')) color = '#ffd700';
+  if(msg.includes('⚠️')) color = 'var(--warn)';
+  
+  d.innerHTML = `<span style="color:${color}">[${String(state?state.step_count:0).padStart(3,'0')}]</span> <span style="color:#e0f4ff">${msg}</span>`;
+  lb.appendChild(d);lb.scrollTop=lb.scrollHeight;
+}
+
+async function doReset(){
+  if(busy) return; busy=true;
+  try{
+    const r=await fetch(`${SERVER}/reset`,{method:'POST'});
+    state=await r.json();
+    document.getElementById('logBox').innerHTML='';
+    state.events.forEach(addLog);
+    updateStats(state);
+    document.getElementById('gamePanel').classList.remove('done');
+    closeModal(); enableButtons(true);
+  }catch(e){showOffline();}finally{busy=false;}
+}
+
+async function doStep(){
+  if(busy||!state||state.terminated||state.truncated) return;
+  busy=true;
+  try{
+    const r=await fetch(`${SERVER}/step`,{method:'POST'});
+    state=await r.json();
+    state.events.forEach(addLog);
+    updateStats(state);
+
+    if(state.terminated){
+      document.getElementById('gamePanel').classList.add('done');
+      document.getElementById('modalMsg').innerHTML=`
+        <strong>Perfect Cleanup!</strong><br>
+        Swarm completed mission in ${state.step_count} steps.<br>
+        Team Score: <span style="color:var(--accent2);font-size:1.5rem">${state.total_reward.toFixed(1)}</span>
+      `;
+      setTimeout(()=>document.getElementById('modal').classList.add('show'),800);
+      if(autoOn) toggleAuto();
+    }
+    if(state.truncated && !state.terminated) if(autoOn) toggleAuto();
+  }catch(e){addLog('Server Error');}finally{busy=false;}
+}
+
+function toggleAuto(){
+  autoOn=!autoOn;
+  const btn=document.getElementById('btnAuto');
+  if(autoOn){
+    btn.textContent='⏸ Pause'; btn.classList.add('active');
+    autoTimer=setInterval(async()=>{
+      if(!state||state.terminated||state.truncated) toggleAuto();
+      else await doStep();
+    },speed);
+  }else{
+    clearInterval(autoTimer);
+    btn.textContent='⚡ Auto-Play'; btn.classList.remove('active');
+  }
+}
+
+function updateSpeed(v){
+  speed=parseInt(v);
+  document.getElementById('speedLabel').textContent=v+'ms';
+  if(autoOn){clearInterval(autoTimer);autoTimer=setInterval(async()=>{if(!state||state.terminated||state.truncated)toggleAuto();else await doStep();},speed);}
+}
+
+function enableButtons(on){['btnStep','btnReset','btnAuto'].forEach(id=>document.getElementById(id).disabled=!on);}
+function closeModal(){document.getElementById('modal').classList.remove('show');}
+
+function showOffline(){
+  const b=document.getElementById('connectionBadge');
+  b.className='badge disconnected'; b.textContent='⚠ Server offline (Run multi_drone_server.py)';
+}
+
+async function checkServer(){
+  try{
+    const r=await fetch(`${SERVER}/status`,{signal:AbortSignal.timeout(3000)});
+    const j=await r.json();
+    document.getElementById('connectionBadge').className='badge connected';
+    document.getElementById('connectionBadge').textContent=`✅ Connected — ${j.model}`;
+    await doReset();
+  }catch(e){showOffline();}
+}
+checkServer();
+</script>
+</body>
+</html>

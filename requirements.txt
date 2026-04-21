@@ -1,0 +1,9 @@
+flask
+flask-cors
+gymnasium
+stable-baselines3
+sb3-contrib
+pettingzoo
+supersuit
+numpy
+torch
